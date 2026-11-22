@@ -1,0 +1,40 @@
+
+{
+  "manifest_version": 3,
+  "name": "CopyLinker",
+  "version": "1.0.0",
+  "description": "An intent-based copy-paste bridge for seamless content transfer between browser tabs.",
+
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+
+  "background": {
+    "service_worker": "background/service-worker.js"
+  },
+
+  "action": {
+    "default_title": "CopyLinker",
+    "default_popup": "popup/popup.html"
+  },
+
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content/capture.js",
+        "content/destination.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

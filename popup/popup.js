@@ -1,0 +1,159 @@
+
+document.addEventListener("DOMContentLoaded", () => {
+  const toggleButton = document.getElementById("toggleButton");
+  const clearButton = document.getElementById("clearButton");
+  const statusBadge = document.getElementById("statusBadge");
+  const sourceInfo = document.getElementById("sourceInfo");
+  const queueList = document.getElementById("queueList");
+
+  // Send messages to the background service worker
+  async function sendMessage(type) {
+    try {
+      const response = await chrome.runtime.sendMessage({ type });
+
+      if (!response) {
+        throw new Error("No response received from background service worker.");
+      }
+
+      return response;
+    } catch (error) {
+      console.error("[CopyLinker] Message failed:", error);
+      alert("CopyLinker communication error: " + error.message);
+      return null;
+    }
+  }
+
+  // Get current session state
+  async function getCurrentState() {
+    try {
+      return await chrome.storage.session.get("copyLinkerState");
+    } catch (error) {
+      console.error("[CopyLinker] State retrieval failed:", error);
+      return {};
+    }
+  }
+
+  // Refresh popup interface
+  async function refreshUI() {
+    const response = await sendMessage("GET_STATE");
+
+    if (!response || !response.success) {
+      return;
+    }
+
+    const state = response.state;
+
+    updateSessionUI(state);
+    updateQueueUI(state);
+  }
+
+  // Update session status and activation button
+  async function updateSessionUI(state) {
+    if (!statusBadge || !toggleButton) return;
+
+    const active = state.active;
+
+    statusBadge.textContent = active
+      ? "ACTIVE"
+      : "INACTIVE";
+
+    statusBadge.className = active
+      ? "status-badge active"
+      : "status-badge inactive";
+
+    toggleButton.textContent = active
+      ? "Deactivate CopyLinker"
+      : "Activate CopyLinker";
+
+    if (sourceInfo) {
+      if (active && state.sourceTabId) {
+        try {
+          const tab = await chrome.tabs.get(state.sourceTabId);
+          sourceInfo.textContent = tab.title || "Source tab";
+        } catch {
+          sourceInfo.textContent = "Source tab unavailable";
+        }
+      } else {
+        sourceInfo.textContent = "No active source";
+      }
+    }
+  }
+
+  // Display captured text queue
+  function updateQueueUI(state) {
+    if (!queueList) return;
+
+    queueList.replaceChildren();
+
+    const queue = state.queue || [];
+
+    if (queue.length === 0) {
+      const emptyMessage = document.createElement("p");
+      emptyMessage.textContent = "No text captured yet.";
+      emptyMessage.className = "empty-message";
+      queueList.appendChild(emptyMessage);
+      return;
+    }
+
+    queue.forEach((item, index) => {
+      const entry = document.createElement("div");
+      entry.className = "queue-item";
+
+      const number = document.createElement("span");
+      number.textContent = `${index + 1}.`;
+
+      const content = document.createElement("span");
+      content.textContent = item.text;
+      content.className = "queue-text";
+
+      entry.append(number, content);
+      queueList.appendChild(entry);
+    });
+  }
+
+  // Activate or deactivate CopyLinker
+  async function toggleSession() {
+    toggleButton.disabled = true;
+
+    try {
+      const response = await sendMessage("TOGGLE_SESSION");
+
+      if (response && response.success) {
+        await refreshUI();
+      } else if (response) {
+        alert(response.message || "Unable to change session status.");
+      }
+    } finally {
+      toggleButton.disabled = false;
+    }
+  }
+
+  // Clear captured text
+  async function clearQueue() {
+    const response = await sendMessage("CLEAR_QUEUE");
+
+    if (response && response.success) {
+      await refreshUI();
+    } else if (response) {
+      alert(response.message || "Unable to clear queue.");
+    }
+  }
+
+  // Button event listeners
+  if (toggleButton) {
+    toggleButton.addEventListener("click", toggleSession);
+  } else {
+    console.error("[CopyLinker] toggleButton element not found.");
+  }
+
+  if (clearButton) {
+    clearButton.addEventListener("click", clearQueue);
+  } else {
+    console.error("[CopyLinker] clearButton element not found.");
+  }
+
+  // Initial UI load
+  refreshUI();
+
+  console.log("[CopyLinker] Popup initialized successfully.");
+});
