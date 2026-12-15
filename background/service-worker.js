@@ -143,6 +143,7 @@ async function captureSelection(text, sender) {
     timestamp: Date.now()
   };
 
+  delete state.captureError;
   state.queue.push(queueItem);
 
   await saveState(state);
@@ -222,6 +223,7 @@ async function completeTransfer(sessionId, sender, failed) {
     await saveState(state);
     return {success:true};
   }
+  delete state.captureError;
   state.queue = [];
 
   // Release both tab roles.
@@ -254,6 +256,7 @@ async function clearQueue() {
     };
   }
 
+  delete state.captureError;
   state.queue = [];
   state.sourceTabId = null;
   state.destinationTabId = null;
@@ -298,7 +301,14 @@ chrome.runtime.onMessage.addListener(
           };
 
         case "CAPTURE_SELECTION":
-          return await captureSelection(message.text, sender);
+        {
+          const result = await captureSelection(message.text, sender);
+          if (!result.success) {
+            const state = await getState();
+            if (state.active) await saveState({...state, captureError:result.message});
+          }
+          return result;
+        }
 
         case "DESTINATION_CLICK":
           return await prepareTransfer(sender);

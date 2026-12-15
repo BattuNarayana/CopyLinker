@@ -520,3 +520,8 @@ body[data-queue="filled"] .count {
   body[data-state="active"] .ln-sel b { transform: scaleX(1); }
   body[data-state="active"] .slot em { transform: scaleX(1); }
 }
+
+#connection, #captureError { font-size: 12px; margin: 6px 0; line-height: 1.4; }
+#connection { color: #80ddd1; }
+#captureError { color: #ffac99; }
+#captureError:empty { display:none; }

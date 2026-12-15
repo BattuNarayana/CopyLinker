@@ -23,15 +23,26 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  // Get current session state
-  async function getCurrentState() {
+  async function connectTab() {
+    const label = document.getElementById("connection");
     try {
-      return await chrome.storage.session.get("copyLinkerState");
-    } catch (error) {
-      console.error("[CopyLinker] State retrieval failed:", error);
-      return {};
+      const [tab] = await chrome.tabs.query({active:true, currentWindow:true});
+      const ping = () => chrome.tabs.sendMessage(tab.id, {type:"PING"}, {frameId:0});
+      let ready = await ping().catch(() => null);
+      if (!ready?.ready) {
+        await chrome.scripting.executeScript({
+          target:{tabId:tab.id},
+          files:["content/capture.js","content/destination.js"]
+        });
+        ready = await ping();
+      }
+      if (!ready?.ready) throw new Error("No response");
+      label.textContent = "Tab connected";
+    } catch {
+      label.textContent = "Tab unavailable. Check site access and reload a regular web page.";
     }
   }
+  connectTab();
 
   // Refresh popup interface
   async function refreshUI() {
@@ -52,6 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!statusBadge || !toggleButton) return;
 
     const active = state.active;
+    document.getElementById("captureError").textContent = state.captureError || "";
     document.body.dataset.state = active ? "active" : "inactive";
     document.getElementById("statusTitle").textContent = active ? "Session active" : "Ready when you are.";
     document.getElementById("statusDescription").textContent = active ? "Select text in one tab. Click a field in another to insert the entire queue. Esc stops capture." : "Activate to queue selections. Avoid pages containing secrets.";

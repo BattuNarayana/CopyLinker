@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
   "name": "CopyLinker",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "An intent-based copy-paste bridge for seamless content transfer between browser tabs.",
   "permissions": [
-    "storage"
+    "storage", "activeTab", "scripting"
   ],
   "background": {
     "service_worker": "background/service-worker.js"
