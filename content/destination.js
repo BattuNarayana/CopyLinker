@@ -24,16 +24,10 @@
       "input, textarea, [contenteditable='true'], [contenteditable='']"
     );
 
-    if (!element) return null;
+    if (!element || copyLinkerSensitive(element)) return null;
 
     if (element instanceof HTMLInputElement) {
-      const excludedTypes = [
-        "button", "checkbox", "color", "file",
-        "hidden", "image", "radio", "range",
-        "reset", "submit"
-      ];
-
-      if (excludedTypes.includes(element.type)) return null;
+      if (!["text","email","search","url","tel"].includes(element.type)) return null;
     }
 
     if (
@@ -72,7 +66,7 @@
     if (selection && selection.rangeCount > 0) {
       const range = selection.getRangeAt(0);
 
-      if (element.contains(range.startContainer)) {
+      if (element.contains(range.commonAncestorContainer)) {
         return {
           type: "contenteditable",
           range: range.cloneRange()
@@ -88,6 +82,7 @@
   // ----------------------------------------
 
   function insertIntoInput(element, text, caret) {
+    if (element instanceof HTMLInputElement) text = text.replace(/[\r\n]+/g, " ");
     const start = caret.start;
     const end = caret.end;
 
@@ -110,11 +105,12 @@
 
     if (!setter) return false;
 
+    if (element.maxLength >= 0 && newValue.length > element.maxLength) return false;
     setter.call(element, newValue);
 
     const newPosition = start + text.length;
 
-    element.setSelectionRange(newPosition, newPosition);
+    if (element.selectionStart !== null) element.setSelectionRange(newPosition, newPosition);
 
     element.dispatchEvent(
       new Event("input", { bubbles: true })
@@ -190,6 +186,8 @@
 
     // Save cursor before asynchronous communication.
     const caret = saveCaret(element);
+    const initialValue = element.value;
+    let token, success=false;
 
     try {
       const response = await chrome.runtime.sendMessage({
@@ -205,7 +203,9 @@
         .map(item => item.text)
         .join("\n");
 
-      let success = false;
+      token = response.sessionId;
+      if (!globalThis.copyLinkerActive || element.value !== initialValue || Date.now() >= response.deadline || !element.matches(":focus") ||
+          !getDestinationElement(element) || !document.hasFocus()) return;
 
       if (
         element instanceof HTMLInputElement ||
@@ -246,6 +246,7 @@
       );
     } finally {
       transferInProgress = false;
+      if (token && !success) await chrome.runtime.sendMessage({type:"FAILED",sessionId:token});
     }
   }
 
@@ -256,7 +257,7 @@
   document.addEventListener(
     "click",
     (event) => {
-      const element = getDestinationElement(event.target);
+      const element = globalThis.copyLinkerActive && event.isTrusted && chrome.runtime.id && getDestinationElement(event.composedPath()[0]);
 
       if (!element) return;
 
@@ -268,3 +269,4 @@
   console.log("[CopyLinker] Destination engine ready.");
 
 })();
+

@@ -52,6 +52,9 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!statusBadge || !toggleButton) return;
 
     const active = state.active;
+    document.body.dataset.state = active ? "active" : "inactive";
+    document.getElementById("statusTitle").textContent = active ? "Session active" : "Ready when you are.";
+    document.getElementById("statusDescription").textContent = active ? "Select text in one tab. Click a field in another to insert the entire queue. Esc stops capture." : "Activate to queue selections. Avoid pages containing secrets.";
 
     statusBadge.textContent = active
       ? "ACTIVE"
@@ -65,18 +68,9 @@ document.addEventListener("DOMContentLoaded", () => {
       ? "Deactivate CopyLinker"
       : "Activate CopyLinker";
 
-    if (sourceInfo) {
-      if (active && state.sourceTabId) {
-        try {
-          const tab = await chrome.tabs.get(state.sourceTabId);
-          sourceInfo.textContent = tab.title || "Source tab";
-        } catch {
-          sourceInfo.textContent = "Source tab unavailable";
-        }
-      } else {
-        sourceInfo.textContent = "No active source";
-      }
-    }
+    sourceInfo.textContent = state.queue.length ? "Selections saved" : "No active source";
+    document.getElementById("export").disabled = !state.queue.length;
+    clearButton.disabled = !state.queue.length;
   }
 
   // Display captured text queue
@@ -86,6 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
     queueList.replaceChildren();
 
     const queue = state.queue || [];
+    document.getElementById("queueCount").textContent = queue.length;
 
     if (queue.length === 0) {
       const emptyMessage = document.createElement("p");
@@ -153,7 +148,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Initial UI load
+  chrome.storage.onChanged.addListener((changes,area)=>{if(area==="session" && changes.copyLinkerState) refreshUI();});
   refreshUI();
 
   console.log("[CopyLinker] Popup initialized successfully.");
 });
+
+document.getElementById("export").onclick = async ({currentTarget: b}) => {
+  const {copyLinkerState:s} = await chrome.storage.session.get("copyLinkerState");
+  if (!s?.queue.length) { b.textContent="Queue empty"; return; }
+  try {
+    await navigator.clipboard.writeText(s.queue.map(i=>i.text).join("\n"));
+    b.textContent="Copied · Paste in VS Code";
+  } catch { b.textContent="Clipboard blocked · Retry"; }
+};

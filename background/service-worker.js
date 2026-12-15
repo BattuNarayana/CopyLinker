@@ -19,17 +19,34 @@ const DEFAULT_STATE = {
 
 async function getState() {
   const result = await chrome.storage.session.get("copyLinkerState");
-  return result.copyLinkerState || { ...DEFAULT_STATE };
+  const state = result.copyLinkerState;
+  if (state?.status === "pasting" && !(state.deadline > Date.now())) {
+    state.status = "capturing";
+    await saveState(state);
+  }
+  return state || { ...DEFAULT_STATE, queue: [] };
 }
 
+// Broadcast only the session flag. Selected text stays in trusted session storage.
 async function saveState(state) {
   await chrome.storage.session.set({
     copyLinkerState: state
   });
+  if (chrome.action) {
+    chrome.action.setBadgeText({text: state.active ? String(state.queue.length || "ON") : ""}).catch(()=>{});
+  }
+}
+
+async function announce(active) {
+  const tabs = await chrome.tabs.query({});
+  for (const {id} of tabs) {
+    if (id != null) chrome.tabs.sendMessage(id, {type:"SESSION", active}).catch(()=>{});
+  }
 }
 
 async function resetSession() {
-  await saveState({ ...DEFAULT_STATE });
+  await saveState({ ...DEFAULT_STATE, queue: [] });
+  await announce(false);
 }
 
 // ------------------------------------------
@@ -49,13 +66,14 @@ async function toggleSession() {
   }
 
   const newState = {
-    ...DEFAULT_STATE,
+    ...DEFAULT_STATE, queue: [],
     active: true,
     status: "waiting_for_selection",
     sessionId: crypto.randomUUID()
   };
 
   await saveState(newState);
+  await announce(true);
 
   return {
     success: true,
@@ -117,11 +135,11 @@ async function captureSelection(text, sender) {
     };
   }
 
+  if (state.queue.length >= 100 || state.queue.reduce((n,i)=>n+i.text.length,text.length)>250000)
+    return {success:false,message:"Queue limit reached"};
   const queueItem = {
     id: crypto.randomUUID(),
-    text: text.trim(),
-    title: sender.tab.title || "Untitled",
-    url: sender.tab.url || "",
+    text,
     timestamp: Date.now()
   };
 
@@ -140,46 +158,17 @@ async function captureSelection(text, sender) {
 // Dynamic Destination Detection
 // ------------------------------------------
 
-async function handleTabActivation(tabId) {
-  const state = await getState();
-
-  if (!state.active || state.status === "pasting") {
-    return;
-  }
-
-  // No captured text means we are waiting for a new source.
-  if (state.queue.length === 0) {
-    return;
-  }
-
-  // Returning to the source allows more selections.
-  if (tabId === state.sourceTabId) {
-    state.destinationTabId = null;
-    state.status = "capturing";
-  } else {
-    // Another tab becomes the destination candidate.
-    state.destinationTabId = tabId;
-    state.status = "awaiting_destination";
-  }
-
-  await saveState(state);
-}
-
-// ------------------------------------------
-// Destination Click
-// ------------------------------------------
-
 async function prepareTransfer(sender) {
   const state = await getState();
 
-  if (!state.active || state.status !== "awaiting_destination") {
+  if (!state.active || state.status === "pasting") {
     return {
       success: false,
       message: "No destination is currently available."
     };
   }
 
-  if (sender.tab?.id !== state.destinationTabId) {
+  if (!sender.tab?.active || sender.tab.id === state.sourceTabId) {
     return {
       success: false,
       message: "Invalid destination tab."
@@ -193,14 +182,18 @@ async function prepareTransfer(sender) {
     };
   }
 
+  state.destinationTabId = sender.tab.id;
+  state.document = sender.documentId;
+  state.token = crypto.randomUUID();
+  state.deadline = Date.now()+5000;
   state.status = "pasting";
 
   await saveState(state);
 
   return {
     success: true,
-    sessionId: state.sessionId,
-    items: state.queue
+    sessionId: state.token, deadline: state.deadline,
+    items: state.queue.map(({text})=>({text}))
   };
 }
 
@@ -208,13 +201,13 @@ async function prepareTransfer(sender) {
 // Transfer Completion
 // ------------------------------------------
 
-async function completeTransfer(sessionId, sender) {
+async function completeTransfer(sessionId, sender, failed) {
   const state = await getState();
 
   if (
     !state.active ||
     state.status !== "pasting" ||
-    state.sessionId !== sessionId ||
+    state.token !== sessionId || state.document !== sender.documentId ||
     sender.tab?.id !== state.destinationTabId
   ) {
     return {
@@ -224,6 +217,11 @@ async function completeTransfer(sessionId, sender) {
   }
 
   // Clear transferred content, NOT the entire session.
+  if (failed) {
+    state.status = "capturing";
+    await saveState(state);
+    return {success:true};
+  }
   state.queue = [];
 
   // Release both tab roles.
@@ -273,11 +271,22 @@ async function clearQueue() {
 // Message Router
 // ------------------------------------------
 
+let pending = Promise.resolve();
+function serialize(fn) {
+  const next = pending.then(fn);
+  pending = next.catch(console.error);
+  return next;
+}
 chrome.runtime.onMessage.addListener(
   (message, sender, sendResponse) => {
 
-    (async () => {
+    serialize(async () => {
+      if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL("")) &&
+          !["IS_ACTIVE","CAPTURE_SELECTION","DESTINATION_CLICK","PASTE_COMPLETE","FAILED","CANCEL_SESSION"].includes(message.type))
+        return {success:false};
       switch (message.type) {
+        case "IS_ACTIVE":
+          return {active:(await getState()).active};
 
         case "TOGGLE_SESSION":
           return await toggleSession();
@@ -294,8 +303,9 @@ chrome.runtime.onMessage.addListener(
         case "DESTINATION_CLICK":
           return await prepareTransfer(sender);
 
+        case "FAILED":
         case "PASTE_COMPLETE":
-          return await completeTransfer(message.sessionId, sender);
+          return await completeTransfer(message.sessionId, sender, message.type==="FAILED");
 
         case "CANCEL_SESSION":
           await resetSession();
@@ -314,7 +324,7 @@ chrome.runtime.onMessage.addListener(
             message: "Unknown message type."
           };
       }
-    })()
+    })
       .then(sendResponse)
       .catch(error => {
         console.error("[CopyLinker] Background error:", error);
@@ -333,52 +343,11 @@ chrome.runtime.onMessage.addListener(
 // Tab Activation Listener
 // ------------------------------------------
 
-chrome.tabs.onActivated.addListener(({ tabId }) => {
-  handleTabActivation(tabId).catch(error => {
-    console.error("[CopyLinker] Tab activation error:", error);
-  });
-});
-
-// ------------------------------------------
-// Tab Removal Listener
-// ------------------------------------------
-
-chrome.tabs.onRemoved.addListener(async (tabId) => {
+chrome.tabs.onRemoved.addListener(id => serialize(async () => {
   const state = await getState();
-
-  if (!state.active) return;
-
-  if (tabId === state.sourceTabId) {
-    // Source disappeared. Discard its unfinished transfer.
-    state.queue = [];
-    state.sourceTabId = null;
-    state.destinationTabId = null;
-    state.status = "waiting_for_selection";
-
-    await saveState(state);
-    return;
-  }
-
-  if (tabId === state.destinationTabId) {
+  if (state.destinationTabId === id) {
     state.destinationTabId = null;
     state.status = "capturing";
-
     await saveState(state);
   }
-});
-
-// ------------------------------------------
-// Extension Initialization
-// ------------------------------------------
-
-chrome.runtime.onInstalled.addListener(async () => {
-  const state = await getState();
-
-  if (!state.active) {
-    await resetSession();
-  }
-
-  console.log("[CopyLinker] Initialized successfully.");
-});
-
-console.log("[CopyLinker] Background service worker loaded.");
+}));

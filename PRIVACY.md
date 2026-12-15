@@ -1,0 +1,4 @@
+# Privacy disclosure draft
+CopyLinker processes selected text locally. Content scripts check whether a session is active before reading a selection. The worker rejects inactive requests. During an active session it stores queued text, timestamps and tab identifiers in Chrome session storage. Closing the source tab retains queued text. Successful confirmed browser insertion, Clear queue, stopping the session or browser restart clears queued text. No developer server, analytics or sale of data.
+
+Destination pages can read inserted text. Password inputs and certain autocomplete fields are filtered, but ordinary text may contain secrets. Do not use with confidential information. Explicit export overwrites the system clipboard, which may be accessible to clipboard history, synchronization and other apps. Clearing CopyLinker does not clear that clipboard. The optional VS Code command reads clipboard text on invocation and inserts only after confirmation.

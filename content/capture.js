@@ -1,183 +1,41 @@
-
-/* ==========================================
-   CopyLinker - Selection Capture Engine
-   Automatically captures selected text.
-========================================== */
-
 (() => {
-  "use strict";
-
-  // Prevent duplicate initialization.
-  if (window.__copyLinkerCaptureInitialized) return;
-  window.__copyLinkerCaptureInitialized = true;
-
-  let lastCapturedText = "";
-  let lastCapturedAt = 0;
-  let captureTimer = null;
-
-  const DUPLICATE_WINDOW = 800;
-
-  // ----------------------------------------
-  // Get selected text
-  // ----------------------------------------
-
-  function getSelectedText() {
-    const activeElement = document.activeElement;
-
-    // Handle input and textarea selections.
-    if (
-      activeElement instanceof HTMLInputElement ||
-      activeElement instanceof HTMLTextAreaElement
-    ) {
-      const start = activeElement.selectionStart;
-      const end = activeElement.selectionEnd;
-
-      if (start !== null && end !== null && start !== end) {
-        return activeElement.value.substring(start, end).trim();
-      }
-    }
-
-    // Handle normal webpage text selections.
-    const selection = window.getSelection();
-
-    if (!selection || selection.isCollapsed) {
-      return "";
-    }
-
-    return selection.toString().trim();
+  let revision = 0;
+  globalThis.copyLinkerActive = false;
+  chrome.runtime.onMessage.addListener(message => {
+    if (message.type !== "SESSION") return;
+    revision++;
+    globalThis.copyLinkerActive = message.active === true;
+  });
+  function syncSession() {
+    if (!chrome.runtime.id) return;
+    const current = ++revision;
+    chrome.runtime.sendMessage({type:"IS_ACTIVE"}).then(result => {
+      if (revision === current) globalThis.copyLinkerActive = result?.active === true;
+    }).catch(()=>{});
   }
-
-  // ----------------------------------------
-  // Capture and send selection
-  // ----------------------------------------
-
-  async function captureSelection() {
-    const selectedText = getSelectedText();
-
-    if (!selectedText) return;
-
-    // Avoid repeated captures from mouseup + keyup.
-    const now = Date.now();
-
-    if (
-      selectedText === lastCapturedText &&
-      now - lastCapturedAt < DUPLICATE_WINDOW
-    ) {
-      return;
-    }
-
-    lastCapturedText = selectedText;
-    lastCapturedAt = now;
-
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: "CAPTURE_SELECTION",
-        text: selectedText
-      });
-
-      if (response?.success) {
-        console.log(
-          `[CopyLinker] Captured selection. Queue: ${response.queueCount}`
-        );
-      }
-    } catch (error) {
-      console.error(
-        "[CopyLinker] Selection capture failed:",
-        error
-      );
-    }
+  syncSession();
+  window.addEventListener("pageshow", event => { if (event.persisted) syncSession(); });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) syncSession();
+  });
+  function sensitive(el) {
+    return el?.matches('input[type=password], [autocomplete*="password" i], [autocomplete*="one-time-code" i], [autocomplete*="cc-" i]');
   }
-
-  // ----------------------------------------
-  // Schedule capture
-  // ----------------------------------------
-
-  function scheduleCapture() {
-    clearTimeout(captureTimer);
-
-    captureTimer = setTimeout(() => {
-      captureSelection();
-    }, 150);
+  globalThis.copyLinkerSensitive = sensitive;
+  function capture(event) {
+    if (!globalThis.copyLinkerActive || !event.isTrusted || event.button > 0 || !chrome.runtime.id) return;
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    if (sensitive(el) || event.composedPath().some(n=>n instanceof Element && sensitive(n))) return;
+    const text = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+      ? el.value.slice(el.selectionStart, el.selectionEnd)
+      : window.getSelection()?.toString();
+    if (text?.trim()) chrome.runtime.sendMessage({type:"CAPTURE_SELECTION",text}).catch(()=>{});
   }
-
-  // ----------------------------------------
-  // Mouse-based selection
-  // ----------------------------------------
-
-  document.addEventListener(
-    "mouseup",
-    scheduleCapture,
-    true
-  );
-
-  // ----------------------------------------
-  // Keyboard-based selection
-  // ----------------------------------------
-
-  document.addEventListener(
-    "keyup",
-    (event) => {
-      const selectionKeys = [
-        "ArrowLeft",
-        "ArrowRight",
-        "ArrowUp",
-        "ArrowDown",
-        "Home",
-        "End",
-        "PageUp",
-        "PageDown",
-        "a"
-      ];
-
-      if (
-        event.shiftKey ||
-        (event.ctrlKey && event.key.toLowerCase() === "a") ||
-        (event.metaKey && event.key.toLowerCase() === "a") ||
-        selectionKeys.includes(event.key)
-      ) {
-        scheduleCapture();
-      }
-    },
-    true
-  );
-
-  // ----------------------------------------
-  // Reset duplicate protection when selection
-  // is cleared.
-  // ----------------------------------------
-
-  document.addEventListener(
-    "selectionchange",
-    () => {
-      if (!getSelectedText()) {
-        lastCapturedText = "";
-        lastCapturedAt = 0;
-      }
-    }
-  );
-
-
-  // ----------------------------------------
-  // Escape key - Cancel active session
-  // ----------------------------------------
-
-  document.addEventListener("keydown", async (event) => {
-    if (event.key !== "Escape") return;
-
-    try {
-      const response = await chrome.runtime.sendMessage({
-        type: "CANCEL_SESSION"
-      });
-
-      if (response?.success) {
-        console.log("[CopyLinker] Session cancelled.");
-      }
-    } catch (error) {
-      console.error("[CopyLinker] Cancellation failed:", error);
-    }
-  }, true);
-
-
-  console.log("[CopyLinker] Selection capture engine ready.");
-
+  document.addEventListener("mouseup",capture,true);
+  document.addEventListener("keyup",e=>{
+    if (e.key==="Shift" || ((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="a")) capture(e);
+    if (globalThis.copyLinkerActive && e.isTrusted && e.key==="Escape" && chrome.runtime.id)
+      chrome.runtime.sendMessage({type:"CANCEL_SESSION"}).catch(()=>{});
+  },true);
 })();
