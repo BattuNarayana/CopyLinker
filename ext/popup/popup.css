@@ -520,3 +520,4 @@ body[data-queue="filled"] .count {
   body[data-state="active"] .ln-sel b { transform: scaleX(1); }
   body[data-state="active"] .slot em { transform: scaleX(1); }
 }
+

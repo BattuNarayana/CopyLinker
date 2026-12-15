@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CopyLinker · Transfer test</title>
+<style>
+body{margin:10vh auto;padding:0 6%;max-width:690px;background:#f3f7fa;color:#15233a;font:18px/1.6 system-ui}header{font-weight:750;color:#086961}h1{font-size:clamp(32px,6vw,48px);line-height:1.1;letter-spacing:-.04em}article,textarea{background:white;border:1px solid #ccd9dd;border-radius:16px;padding:24px;margin:24px 0}textarea{box-sizing:border-box;width:100%;font:inherit}a{display:inline-block;background:#07655e;color:white;padding:12px 20px;border-radius:10px;text-decoration:none}small{display:block;margin-top:28px;color:#425269}article p{user-select:all;cursor:text} [hidden]{display:none}
+</style>
+<header>CopyLinker / Local test</header>
+<main id="source"><h1>Send two selections</h1>Activate CopyLinker in Chrome. Select each line below, then open the destination tab.
+<article><p>Hyderabad, India</p><p>Backend developer</p></article>
+<a href="?destination" target="_blank" rel="noopener">Open destination tab ↗</a></main>
+<main id="destination" hidden><h1>Receive your selections</h1>Click inside the box. Both lines should appear in order, once.
+<textarea rows="5" aria-label="Transfer destination" placeholder="Click here to receive text"></textarea><output aria-live="polite"></output></main>
+<small>Requires the unpacked Chrome extension. This page does not simulate a transfer. Press Escape after testing.</small>
+<script>
+if(location.search==='?destination'){
+ document.querySelector('#source').hidden=true;
+ document.querySelector('#destination').hidden=false;
+ document.querySelector('textarea').oninput=e=>document.querySelector('output').value=e.target.value==='Hyderabad, India\nBackend developer'?'Both lines match.':'Check the queue and selection order.';
+}
+</script></html>

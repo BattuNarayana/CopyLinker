@@ -1,0 +1,6 @@
+{
+ "name":"copylinker-preview","displayName":"CopyLinker Preview","version":"0.1.0",
+ "engines":{"vscode":"^1.85.0"},"main":"./extension.js",
+ "extensionKind":["ui"],
+ "contributes":{"commands":[{"command":"copylinker.preview","title":"CopyLinker: Preview and Insert Clipboard"}]}
+}

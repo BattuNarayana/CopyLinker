@@ -52,6 +52,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!statusBadge || !toggleButton) return;
 
     const active = state.active;
+    document.getElementById("statusTitle").textContent = active ? "Session active" : "Ready when you are.";
+    document.getElementById("statusDescription").textContent = active ? "Select text in one tab. Click a field in another to insert the entire queue. Esc stops capture." : "Activate to queue selections. Avoid pages containing secrets.";
 
     statusBadge.textContent = active
       ? "ACTIVE"
@@ -86,6 +88,7 @@ document.addEventListener("DOMContentLoaded", () => {
     queueList.replaceChildren();
 
     const queue = state.queue || [];
+    document.getElementById("queueCount").textContent = queue.length;
 
     if (queue.length === 0) {
       const emptyMessage = document.createElement("p");
@@ -153,7 +156,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Initial UI load
+  chrome.storage.onChanged.addListener((changes,area)=>{if(area==="session" && changes.copyLinkerState) refreshUI();});
   refreshUI();
 
   console.log("[CopyLinker] Popup initialized successfully.");
 });
+
+document.getElementById("export").onclick = async ({currentTarget: b}) => {
+  const {copyLinkerState:s} = await chrome.storage.session.get("copyLinkerState");
+  if (!s?.queue.length) { b.textContent="Queue empty"; return; }
+  try {
+    await navigator.clipboard.writeText(s.queue.map(i=>i.text).join("\n"));
+    b.textContent="Copied · Paste in VS Code";
+  } catch { b.textContent="Clipboard blocked · Retry"; }
+};
