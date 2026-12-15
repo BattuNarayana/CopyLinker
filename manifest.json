@@ -2,7 +2,7 @@
 {
   "manifest_version": 3,
   "name": "CopyLinker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "An intent-based copy-paste bridge for seamless content transfer between browser tabs.",
 
   "permissions": [

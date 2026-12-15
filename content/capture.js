@@ -23,6 +23,7 @@
 
   function getSelectedText() {
     const activeElement = document.activeElement;
+    if (activeElement?.matches?.('input[type=password], [autocomplete*="password" i], [autocomplete*="one-time-code" i], [autocomplete*="cc-" i]')) return "";
 
     // Handle input and textarea selections.
     if (

@@ -52,6 +52,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!statusBadge || !toggleButton) return;
 
     const active = state.active;
+    document.body.dataset.state = active ? "active" : "inactive";
 
     statusBadge.textContent = active
       ? "ACTIVE"
@@ -86,6 +87,7 @@ document.addEventListener("DOMContentLoaded", () => {
     queueList.replaceChildren();
 
     const queue = state.queue || [];
+    document.getElementById("queueCount").textContent = queue.length;
 
     if (queue.length === 0) {
       const emptyMessage = document.createElement("p");

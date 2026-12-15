@@ -25,6 +25,7 @@
     );
 
     if (!element) return null;
+    if (element.matches('input[type=password], [autocomplete*="password" i], [autocomplete*="one-time-code" i], [autocomplete*="cc-" i]')) return null;
 
     if (element instanceof HTMLInputElement) {
       const excludedTypes = [
