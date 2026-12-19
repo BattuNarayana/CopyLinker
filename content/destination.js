@@ -601,14 +601,6 @@
     let inserted = false;
 
     try {
-      // Save cursor before asynchronous
-      // background communication.
-
-      const caret = saveCaret(element);
-
-      if (!caret) {
-        return;
-      }
 
       // Request queued content.
 
@@ -648,11 +640,16 @@
         currentInteraction !== interactionId ||
         !isContextValid() ||
         !isEligibleElement(element) ||
-        !hasDestinationFocus(element) ||
-        !isCaretUnchanged(element, caret)
+        !hasDestinationFocus(element)
       ) {
         return;
       }
+
+const caret = saveCaret(element);
+
+if (!caret) {
+  return;
+}
 
       // Combine snippets in selection order.
 
@@ -749,6 +746,19 @@
     }
   );
 
+
+  // Cancel pending insertion when the user
+  // edits content or changes focus.
+
+  for (const name of ["input", "focusout"]) {
+    document.addEventListener(
+      name,
+      () => {
+        interactionId++;
+      },
+      listenerOptions
+    );
+  }
   // ----------------------------------------
   // Destination click detection
   // ----------------------------------------

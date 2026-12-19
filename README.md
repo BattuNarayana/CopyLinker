@@ -1,69 +1,211 @@
-# CopyLinker — Intent-Based Copy-Paste Bridge
+<div align="center">
 
-**Select here. Switch there. Done.**
+<img src="assets/icon-128.png" alt="CopyLinker Logo" width="110">
 
-CopyLinker is a Chrome extension designed to make transferring text between browser tabs faster and more intuitive. Instead of repeatedly selecting, copying, switching tabs, clicking and pasting, CopyLinker creates a seamless transfer workflow driven by explicit user actions.
+# CopyLinker
 
-Select text on a webpage, switch to another tab, click an eligible text field, and let CopyLinker handle the transfer automatically.
+### Select here. Click there. Done.
 
----
+An intent-based Chrome extension that simplifies text transfer between browser tabs.
 
-## Overview
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
+![Platform](https://img.shields.io/badge/platform-Google%20Chrome-4285F4)
+![Manifest](https://img.shields.io/badge/Manifest-V3-green)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E)
+![Status](https://img.shields.io/badge/status-Pre--release-orange)
 
-Traditional copy-paste workflows require multiple repetitive actions:
+[Features](#features) •
+[Installation](#installation) •
+[How It Works](#how-it-works) •
+[Privacy](#privacy-and-security) •
+[Architecture](#architecture)
 
-1. Select the required text.
-2. Press `Ctrl + C`.
-3. Switch to another tab.
-4. Locate the destination text field.
-5. Click and press `Ctrl + V`.
-
-When gathering information from multiple sources, this process becomes repetitive and interrupts the user's workflow.
-
-**CopyLinker simplifies this process by turning text selection into an automatic capture action and a destination click into an automatic insertion action.**
-
-It eliminates the need for manually invoking copy and paste for supported browser text fields.
+</div>
 
 ---
 
-## Key Features
+## The Idea
 
-- **Intent-Based Text Capture:** Selecting text automatically captures it without requiring `Ctrl + C`.
-- **Cross-Tab Text Transfer:** Transfer captured text between different browser tabs.
-- **Automatic Text Insertion:** Clicking an eligible destination field triggers insertion at the cursor position.
-- **Multiple Selection Support:** Capture multiple text snippets and insert them together in their original selection order.
-- **Persistent Session Workflow:** Keep CopyLinker active across multiple transfers without repeatedly activating it.
-- **Dynamic Source Detection:** The tab in which the next selection is made becomes the source for that transfer.
-- **Queue Management:** Captured selections are temporarily maintained in a queue until transferred or cleared.
-- **Session Cancellation:** Press `Esc` to cancel an active session.
-- **Lightweight Browser Integration:** Built using Chrome Extension Manifest V3.
+How many times have you repeated this sequence?
+
+**Select → Ctrl+C → Switch Tab → Click → Ctrl+V**
+
+Whether you're collecting research material, preparing notes, or assembling
+prompts, the process quickly becomes repetitive.
+
+CopyLinker simplifies it to three actions.
+
+**Select → Switch Tab → Click**
+
+Your selection determines what to transfer.
+Your click determines where it goes.
+
+---
+
+## Features
+
+| Feature | Description |
+|---|---|
+| Automatic capture | Select text without pressing Ctrl+C |
+| Cross-tab transfer | Transfer text between supported browser tabs |
+| Automatic insertion | Insert captured text at the cursor position |
+| Multiple selections | Queue multiple snippets in selection order |
+| Persistent sessions | Perform repeated transfers without reactivation |
+| Dynamic source | Establish a new source after each completed transfer |
+| Queue management | Preview and clear captured selections |
+| Sensitive field protection | Skip recognized sensitive fields |
+| Session cancellation | Press Esc on supported webpages |
+| Local processing | Process transfers locally within the browser |
 
 ---
 
 ## How It Works
 
-CopyLinker follows a simple, user-directed workflow:
+### 1. Activate
 
-### 1. Activate CopyLinker
-Start a session using the extension popup.
+Open the CopyLinker popup and click **Activate CopyLinker**.
 
-### 2. Select Text
-Highlight text on any supported webpage. CopyLinker automatically captures the selection.
+### 2. Select
 
-### 3. Switch Tabs
-Navigate to another browser tab containing the destination field.
+Highlight text on a supported webpage.
 
-### 4. Click the Destination
-Click inside an eligible text input, textarea, or supported contenteditable element.
+The first selection establishes the source tab. Additional selections
+from the same tab are added to the transfer queue.
 
-### 5. Automatic Insertion
-CopyLinker inserts the captured text at the destination cursor position. Multiple captured snippets are inserted together in their original order, separated by newlines.
+### 3. Switch
 
-### 6. Continue Working
-After a successful transfer, the queue is cleared while the session remains active. The next selection can establish a new source tab, allowing another transfer without restarting the session.
+Switch to another supported browser tab.
 
-### 7. End the Session
-Deactivate CopyLinker or press `Esc` to terminate the session.
+### 4. Click
+
+Click inside an eligible text field.
+
+CopyLinker inserts the queued snippets at the cursor position in their
+original selection order.
+
+### 5. Repeat
+
+After a successful transfer, the queue resets automatically while
+CopyLinker remains active.
+
+The next selection can come from another supported tab.
+
+Press **Esc** on a supported webpage or deactivate the extension
+through the popup to end the session.
+
+---
+
+## Example
+
+Suppose you are collecting information for research.
+
+You select three snippets from an article.
+
+1. Introduction to distributed systems.
+2. Advantages of microservice architecture.
+3. Challenges in service communication.
+
+Switch to a notes application in another tab and click its text editor.
+
+CopyLinker inserts:
+
+```text
+Introduction to distributed systems.
+Advantages of microservice architecture.
+Challenges in service communication.
+```
+
+No manual copying or pasting is required.
+
+---
+
+## Installation
+
+### Local installation
+
+Clone the repository.
+
+```bash
+git clone https://github.com/BattuNarayana/CopyLinker.git
+```
+
+Alternatively, download and extract the repository ZIP.
+
+1. Open Google Chrome.
+2. Navigate to `chrome://extensions/`.
+3. Enable **Developer mode**.
+4. Click **Load unpacked**.
+5. Select the project folder containing `manifest.json`.
+6. Pin CopyLinker to the Chrome toolbar.
+7. Refresh any previously opened webpages.
+
+CopyLinker is now ready to use.
+
+### Chrome Web Store
+
+Chrome Web Store publication is planned.
+
+---
+
+## Supported Environments
+
+| Environment | Support |
+|---|---|
+| Standard webpages | Supported |
+| Text inputs | Supported |
+| Search fields | Supported |
+| Textareas | Supported |
+| Compatible contenteditable editors | Supported |
+| Complex rich-text editors | Compatibility varies |
+| Recognized sensitive fields | Intentionally excluded |
+| Chrome New Tab page | Unsupported |
+| Chrome address bar | Unsupported |
+| Chrome internal pages | Unsupported |
+| Native desktop applications | Planned |
+
+Website-specific implementations may affect compatibility.
+
+---
+
+## Privacy and Security
+
+CopyLinker is designed to process text transfers locally.
+
+- No external servers required for text transfer.
+- No cloud synchronization.
+- No clipboard history collection.
+- No screen recording or screenshot analysis.
+- No advertising or analytics integration.
+- Temporary transfer state using Chrome session storage.
+- Protection against recognized sensitive input fields.
+- User-controlled session activation and cancellation.
+
+Captured snippets are temporarily retained until transferred, cleared,
+or the session is terminated.
+
+Sensitive field detection is a precaution and cannot guarantee
+identification of every custom input implementation.
+
+Avoid selecting confidential information while CopyLinker is active.
+
+Once text is inserted into a destination website, that website's
+own data handling practices apply.
+
+Read the complete [Privacy Policy](PRIVACY.md).
+
+---
+
+## Permissions
+
+CopyLinker uses Chrome extension permissions to coordinate transfers.
+
+| Permission | Purpose |
+|---|---|
+| `storage` | Maintain temporary session and transfer queue data |
+| `tabs` | Manage tab-related information and transfer coordination |
+| HTTP and HTTPS website access | Enable selection capture and insertion on supported webpages |
+
+CopyLinker does not require system clipboard read or write permissions.
 
 ---
 
@@ -71,157 +213,165 @@ Deactivate CopyLinker or press `Esc` to terminate the session.
 
 | Technology | Purpose |
 |---|---|
-| JavaScript | Core application logic and event handling |
-| HTML5 | Extension popup structure |
-| CSS3 | Popup styling and user interface |
-| Chrome Extension APIs | Tab management, messaging and extension integration |
+| JavaScript | Application logic |
+| HTML5 | Popup structure |
+| CSS3 | Interface styling and animations |
 | Manifest V3 | Chrome extension architecture |
-| Chrome Storage API | Temporary session and queue state management |
+| Chrome Runtime API | Component messaging |
+| Chrome Tabs API | Tab coordination |
+| Chrome Storage API | Temporary state management |
+| Service Workers | Background coordination |
+| Content Scripts | Webpage interaction |
 
 ---
 
-## Project Architecture
+## Architecture
 
-CopyLinker follows a modular architecture in which the background service worker coordinates the session while content scripts handle webpage interactions.
+```mermaid
+flowchart TD
+    A[Extension Popup] --> B[Background Service Worker]
+    C[Source Tab] --> D[Capture Script]
+    D --> B
+    B <--> E[Session Storage]
+    F[Destination Tab] --> G[Destination Script]
+    G <--> B
+    G --> H[Text Insertion]
+```
+
+### Project Structure
 
 ```text
 CopyLinker/
-│
-├── manifest.json
-│
+├── assets/
+│   ├── copylinker-logo.png
+│   ├── icon-16.png
+│   ├── icon-32.png
+│   ├── icon-48.png
+│   └── icon-128.png
 ├── background/
 │   └── service-worker.js
-│
 ├── content/
 │   ├── capture.js
 │   └── destination.js
-│
 ├── popup/
 │   ├── popup.html
 │   ├── popup.css
 │   └── popup.js
-│
-├── assets/
-│
+├── manifest.json
+├── PRIVACY.md
 └── README.md
 ```
 
 ### Core Components
 
-**1. Background Service Worker — `service-worker.js`**
-
-Acts as the central coordinator of CopyLinker.
-
-Responsibilities:
-- Session activation and deactivation.
-- Dynamic source and destination tracking.
-- Selection queue management.
-- Cross-component message handling.
-- Transfer preparation and completion.
-- Session state management.
-
-**2. Selection Capture Engine — `capture.js`**
-
-Responsible for detecting and capturing selected text from webpages.
-
-Responsibilities:
-- Detect mouse-based and keyboard-based selections.
-- Retrieve selected text.
-- Prevent immediate duplicate captures.
-- Send captured selections to the background service worker.
-- Handle session cancellation through the Escape key.
-
-**3. Destination Insertion Engine — `destination.js`**
-
-Handles automatic insertion of captured text into supported destination fields.
-
-Responsibilities:
-- Detect eligible destination elements.
-- Preserve the cursor position.
-- Retrieve queued selections.
-- Insert text in the correct order.
-- Notify the background service worker after successful transfer.
-
-**4. Extension Popup — `popup/`**
-
-Provides the user interface for controlling CopyLinker.
-
-Responsibilities:
-- Activate and deactivate sessions.
-- Display session status.
-- Display captured selections.
-- Manage the selection queue.
+| Component | Responsibility |
+|---|---|
+| `service-worker.js` | Session lifecycle, queue management and transfer coordination |
+| `capture.js` | Selection detection, validation and capture |
+| `destination.js` | Destination validation, caret handling and text insertion |
+| `popup.js` | Session controls and interface updates |
+| `popup.html` | Popup layout |
+| `popup.css` | Styling and visual feedback |
+| `manifest.json` | Extension configuration and permissions |
 
 ---
 
-## Installation and Setup
+## Troubleshooting
 
-CopyLinker can currently be installed locally using Chrome's developer mode.
+### Text is not being captured
 
-1. Clone or download this repository.
-2. Open Google Chrome.
-3. Navigate to `chrome://extensions`.
-4. Enable **Developer mode**.
-5. Select **Load unpacked**.
-6. Choose the CopyLinker project directory.
-7. Pin CopyLinker to the browser toolbar.
+- Ensure CopyLinker is active.
+- Refresh the source webpage.
+- Verify that the webpage supports extension content scripts.
+- Check whether the selected field is classified as sensitive.
 
-The extension is now ready for testing.
+### Text is not being inserted
 
----
+- Ensure the transfer queue contains captured text.
+- Switch to a different tab.
+- Click an editable, supported text field.
+- Refresh the destination webpage if necessary.
 
-## Current Scope and Limitations
+### Extension context invalidated
 
-CopyLinker is currently developed as a Chrome extension.
+This can occur when an extension is updated or reloaded while
+previously opened webpages still contain older content scripts.
 
-- Designed primarily for standard HTML text inputs, textareas and supported contenteditable elements.
-- Browser-restricted pages such as `chrome://` pages cannot be accessed by ordinary extension content scripts.
-- Complex web editors may require dedicated integration.
-- The current implementation focuses on browser-based text transfer.
-- Session data is temporary and maintained using Chrome session storage.
+Refresh the affected webpages to reconnect them to the extension.
 
----
+### Chrome New Tab search does not work
 
-## Future Enhancements
+Chrome restricts extension access to its built-in New Tab page
+and address bar.
 
-The following are planned improvements and are not claimed as completed features:
-
-- **Windows Desktop Companion:** Extend text transfer beyond browser tabs to applications such as VS Code, Microsoft Word and PDF readers.
-- **Native Application Integration:** Explore Windows UI Automation and Chrome Native Messaging for desktop-level interactions.
-- **Enhanced Editor Compatibility:** Improve insertion support for complex web-based editors.
-- **Keyboard Shortcuts:** Introduce configurable shortcuts for faster session control.
-- **Transfer Provenance:** Optionally retain source page titles and URLs alongside captured selections.
-- **Advanced Queue Management:** Introduce more flexible queue controls and transfer options.
-- **Visual Branding:** Integrate the finalized CopyLinker logo and extension icons.
+Use a supported webpage such as `https://www.google.com/` instead.
 
 ---
 
-## Design Philosophy
+## What's New in v1.1.0
 
-CopyLinker is built around one central principle:
-
-**The user's actions should determine the system's intent.**
-
-Rather than relying on clipboard history, screen monitoring or background activity analysis, CopyLinker uses explicit selection and destination interactions to coordinate text transfer.
-
-The goal is to make a repetitive browser operation feel like one continuous action.
+- Updated extension branding and icons.
+- Improved destination field validation.
+- Sensitive field detection.
+- Improved transfer recovery handling.
+- Extension context invalidation handling.
+- Updated popup interface.
+- Improved session and queue management.
+- Privacy policy documentation.
 
 ---
 
-## Project Status
+## Roadmap
 
-**Development Status:** Active Development
+- [x] Automatic selection capture
+- [x] Cross-tab text transfer
+- [x] Multiple selection queue
+- [x] Persistent transfer sessions
+- [x] Dynamic source detection
+- [x] Queue management
+- [x] Sensitive field safeguards
+- [x] Extension branding
+- [x] Privacy policy
+- [ ] Chrome Web Store publication
+- [ ] Configurable keyboard shortcuts
+- [ ] Website exclusion list
+- [ ] Enhanced rich-text editor compatibility
+- [ ] Optional source attribution
+- [ ] Advanced queue management
+- [ ] Windows desktop companion
+- [ ] Native application integration
 
-CopyLinker has a functional Chrome extension prototype with working text capture, cross-tab transfer, automatic insertion and persistent session functionality.
+---
 
-The project is undergoing further testing and refinement, with desktop integration and advanced compatibility planned for future development.
+## Contributing
+
+Bug reports, feature suggestions and contributions are welcome.
+
+Please open an issue describing the problem, expected behaviour,
+actual behaviour and steps to reproduce it.
+
+[Report an issue](https://github.com/BattuNarayana/CopyLinker/issues)
+
+---
+
+## Author
+
+**Battu Narayana**
+
+[GitHub](https://github.com/BattuNarayana)
 
 ---
 
 ## License
 
-License details will be added as the project moves toward a public release.
+A license has not yet been selected for this project.
 
 ---
 
-**CopyLinker — Select here. Switch there. Done.**
+<div align="center">
+
+### Select here. Click there. Done.
+
+Built to eliminate repetitive copy-paste operations.
+
+</div>

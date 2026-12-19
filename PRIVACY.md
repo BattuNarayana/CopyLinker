@@ -27,6 +27,7 @@ provide its functionality:
 - Temporary session and transfer information.
 - Selection, click and keyboard events relevant to
   extension functionality.
+- Webpage URLs for validating supported extension interactions.
 
 CopyLinker does not require users to create an account.
 
@@ -68,6 +69,10 @@ suspension until the next extension operation.
 CopyLinker does not maintain a permanent clipboard history
 or synchronize captured content across devices.
 
+Temporary session information is stored using
+`chrome.storage.session`. CopyLinker does not intentionally
+persist captured text in permanent local storage,
+external databases or cloud storage.
 ## 5. Data Sharing
 
 CopyLinker does not send captured text to a
@@ -162,10 +167,15 @@ along with an updated revision date.
 ## 12. Contact
 
 For privacy-related questions, concerns or feedback,
-contact the developer through the project's GitHub
-repository.
+please contact the developer.
 
-Developer: Battu Narayana
+**Developer:** Battu Narayana
 
-GitHub:
-https://github.com/BattuNarayana/CopyLinker
+**GitHub:** [BattuNarayana](https://github.com/BattuNarayana)
+
+**Project:** [CopyLinker](https://github.com/BattuNarayana/CopyLinker)
+
+**Report an issue:** [GitHub Issues](https://github.com/BattuNarayana/CopyLinker/issues)
+
+Please do not include passwords, confidential text or
+other sensitive personal information in public issues.
