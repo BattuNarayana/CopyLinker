@@ -360,43 +360,6 @@
     return null;
   }
 
-  // ----------------------------------------
-  // Verify that user has not changed caret
-  // or modified the destination
-  // ----------------------------------------
-
-  function isCaretUnchanged(element, caret) {
-    if (caret.type === "input") {
-      return (
-        element.value === caret.originalValue &&
-        element.selectionStart === caret.start &&
-        element.selectionEnd === caret.end
-      );
-    }
-
-    const selection = window.getSelection();
-
-    if (
-      !selection ||
-      selection.rangeCount === 0 ||
-      element.textContent !== caret.originalText
-    ) {
-      return false;
-    }
-
-    const current = selection.getRangeAt(0);
-
-    return (
-      current.startContainer ===
-        caret.range.startContainer &&
-      current.startOffset ===
-        caret.range.startOffset &&
-      current.endContainer ===
-        caret.range.endContainer &&
-      current.endOffset ===
-        caret.range.endOffset
-    );
-  }
 
   // ----------------------------------------
   // Insert into input or textarea
