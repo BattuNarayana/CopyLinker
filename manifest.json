@@ -5,6 +5,13 @@
   "version": "1.1.0",
   "description": "Select text in one tab, switch to another and click to insert it automatically. Transfer multiple snippets without Ctrl+C or Ctrl+V.",
 
+  "icons": {
+    "16": "assets/icon-16.png",
+    "32": "assets/icon-32.png",
+    "48": "assets/icon-48.png",
+    "128": "assets/icon-128.png"
+  },
+
   "permissions": [
     "storage",
     "tabs"
@@ -16,7 +23,13 @@
 
   "action": {
     "default_title": "CopyLinker – Select here. Click there. Done.",
-    "default_popup": "popup/popup.html"
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "assets/icon-16.png",
+      "32": "assets/icon-32.png",
+      "48": "assets/icon-48.png",
+      "128": "assets/icon-128.png"
+    }
   },
 
   "content_scripts": [
