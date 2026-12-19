@@ -1,384 +1,628 @@
-
 // ==========================================
-// CopyLinker - Background Service Worker
-// Dynamic Source & Persistent Transfer Engine
+// CopyLinker v1.1 - Background Service Worker
+// Persistent Session & Transfer Coordinator
 // ==========================================
 
-const DEFAULT_STATE = {
-  active: false,
-  status: "idle",
-  sessionId: null,
-  sourceTabId: null,
-  destinationTabId: null,
-  queue: []
-};
+"use strict";
 
 // ------------------------------------------
-// State Management
+// Configuration
 // ------------------------------------------
 
-async function getState() {
-  const result = await chrome.storage.session.get("copyLinkerState");
-  return result.copyLinkerState || { ...DEFAULT_STATE };
+const KEY = "copyLinkerState";
+
+const IDLE_MS = 30 * 60_000;
+const PASTE_MS = 10_000;
+
+const MAX_ITEMS = 50;
+const MAX_TEXT = 20_000;
+const MAX_TOTAL = 100_000;
+
+const ok = (data = {}) => ({
+  success: true,
+  ...data
+});
+
+const fail = message => ({
+  success: false,
+  message
+});
+
+// ------------------------------------------
+// Session State Management
+// ------------------------------------------
+
+function fresh(active = false) {
+  return {
+    schema: 2,
+
+    active: active,
+
+    status: active
+      ? "waiting_for_selection"
+      : "idle",
+
+    sessionId: active
+      ? crypto.randomUUID()
+      : null,
+
+    sourceTabId: null,
+    destinationTabId: null,
+
+    queue: [],
+
+    pending: null,
+
+    expires: active
+      ? Date.now() + IDLE_MS
+      : 0
+  };
 }
 
-async function saveState(state) {
-  await chrome.storage.session.set({
-    copyLinkerState: state
+// ------------------------------------------
+// Release Transfer State
+// ------------------------------------------
+
+function release(s, clear = false) {
+  s.pending = null;
+  s.destinationTabId = null;
+
+  if (clear) {
+    s.queue = [];
+    s.sourceTabId = null;
+  }
+
+  s.status = s.queue.length
+    ? "capturing"
+    : "waiting_for_selection";
+}
+
+// ------------------------------------------
+// Serialized State Operations
+// Prevent concurrent state overwrites
+// ------------------------------------------
+
+let tail = Promise.resolve();
+let timer;
+let badgeReady = false;
+
+function enqueue(operation) {
+  const result = tail.then(() =>
+    transaction(operation)
+  );
+
+  tail = result.catch(() => {
+    console.error(
+      "[CopyLinker] Session operation failed"
+    );
   });
-}
 
-async function resetSession() {
-  await saveState({ ...DEFAULT_STATE });
+  return result;
 }
 
 // ------------------------------------------
-// Session Activation
+// Refresh Session
 // ------------------------------------------
 
-async function toggleSession() {
-  const state = await getState();
+function refresh() {
+  return enqueue(async () => ok());
+}
 
-  if (state.active) {
-    await resetSession();
+// ------------------------------------------
+// Timeout Management
+// ------------------------------------------
 
-    return {
-      success: true,
-      message: "CopyLinker deactivated."
-    };
+function schedule(s) {
+  clearTimeout(timer);
+
+  if (!s.active) return;
+
+  const deadline = Math.min(
+    s.expires,
+    s.pending?.until ?? Infinity
+  );
+
+  // Every transaction also checks stored
+  // deadlines in case Chrome suspends timers.
+
+  timer = setTimeout(
+    refresh,
+    Math.max(0, deadline - Date.now())
+  );
+}
+
+// ------------------------------------------
+// Central State Transaction Engine
+// ------------------------------------------
+
+async function transaction(operation) {
+  const saved = (
+    await chrome.storage.session.get(KEY)
+  )[KEY];
+
+  const s = saved?.schema === 2
+    ? saved
+    : fresh();
+
+  let dirty = saved !== s;
+
+  // Automatically expire inactive sessions.
+
+  if (s.active && Date.now() >= s.expires) {
+    Object.assign(s, fresh());
+
+    dirty = true;
   }
 
-  const newState = {
-    ...DEFAULT_STATE,
-    active: true,
-    status: "waiting_for_selection",
-    sessionId: crypto.randomUUID()
+  // Recover from incomplete transfers.
+
+  else if (
+    s.pending &&
+    Date.now() >= s.pending.until
+  ) {
+    release(s);
+
+    dirty = true;
+  }
+
+  // Mark state as modified.
+
+  const changed = (touch = false) => {
+    dirty = true;
+
+    if (touch && s.active) {
+      s.expires = Date.now() + IDLE_MS;
+    }
   };
 
-  await saveState(newState);
+  const result = await operation(
+    s,
+    changed
+  );
 
-  return {
-    success: true,
-    message: "CopyLinker activated. Select text in any tab.",
-    state: newState
-  };
+  // Persist modified state.
+
+  if (dirty) {
+    await chrome.storage.session.set({
+      [KEY]: s
+    });
+  }
+
+  schedule(s);
+
+  // Update extension toolbar badge.
+
+  if (dirty || !badgeReady) {
+    try {
+      await chrome.action.setBadgeText({
+        text: !s.active
+          ? ""
+          : s.queue.length
+            ? String(s.queue.length)
+            : "ON"
+      });
+
+      badgeReady = true;
+
+    } catch {
+      // Badge failures should not affect
+      // successfully completed transfers.
+
+      badgeReady = false;
+    }
+  }
+
+  return result;
 }
 
 // ------------------------------------------
-// Dynamic Selection Capture
+// Central Message Handler
 // ------------------------------------------
 
-async function captureSelection(text, sender) {
-  const state = await getState();
+async function handle(m, sender, s, changed) {
 
-  if (!state.active) {
-    return {
-      success: false,
-      message: "CopyLinker is inactive."
-    };
-  }
+  // ----------------------------------------
+  // Validate Message Sender
+  // ----------------------------------------
 
-  if (state.status === "pasting") {
-    return {
-      success: false,
-      message: "Transfer is currently in progress."
-    };
-  }
+  const popup =
+    sender.url === chrome.runtime.getURL(
+      "popup/popup.html"
+    );
 
-  if (typeof text !== "string" || !text.trim()) {
-    return {
-      success: false,
-      message: "Empty selection."
-    };
-  }
+  const tab = sender.tab?.id;
 
-  const tabId = sender.tab?.id;
-
-  if (tabId === undefined) {
-    return {
-      success: false,
-      message: "Invalid source tab."
-    };
-  }
-
-  // First selection after activation or a completed transfer:
-  // whichever tab contains this selection becomes the new source.
-  if (state.queue.length === 0) {
-    state.sourceTabId = tabId;
-    state.destinationTabId = null;
-    state.status = "capturing";
-  }
-
-  // Additional selections must come from the current source tab.
-  if (tabId !== state.sourceTabId) {
-    return {
-      success: false,
-      message: "Select text in the current source tab."
-    };
-  }
-
-  const queueItem = {
-    id: crypto.randomUUID(),
-    text: text.trim(),
-    title: sender.tab.title || "Untitled",
-    url: sender.tab.url || "",
-    timestamp: Date.now()
-  };
-
-  state.queue.push(queueItem);
-
-  await saveState(state);
-
-  return {
-    success: true,
-    queueCount: state.queue.length,
-    message: "Selection captured."
-  };
-}
-
-// ------------------------------------------
-// Dynamic Destination Detection
-// ------------------------------------------
-
-async function handleTabActivation(tabId) {
-  const state = await getState();
-
-  if (!state.active || state.status === "pasting") {
-    return;
-  }
-
-  // No captured text means we are waiting for a new source.
-  if (state.queue.length === 0) {
-    return;
-  }
-
-  // Returning to the source allows more selections.
-  if (tabId === state.sourceTabId) {
-    state.destinationTabId = null;
-    state.status = "capturing";
-  } else {
-    // Another tab becomes the destination candidate.
-    state.destinationTabId = tabId;
-    state.status = "awaiting_destination";
-  }
-
-  await saveState(state);
-}
-
-// ------------------------------------------
-// Destination Click
-// ------------------------------------------
-
-async function prepareTransfer(sender) {
-  const state = await getState();
-
-  if (!state.active || state.status !== "awaiting_destination") {
-    return {
-      success: false,
-      message: "No destination is currently available."
-    };
-  }
-
-  if (sender.tab?.id !== state.destinationTabId) {
-    return {
-      success: false,
-      message: "Invalid destination tab."
-    };
-  }
-
-  if (state.queue.length === 0) {
-    return {
-      success: false,
-      message: "Transfer queue is empty."
-    };
-  }
-
-  state.status = "pasting";
-
-  await saveState(state);
-
-  return {
-    success: true,
-    sessionId: state.sessionId,
-    items: state.queue
-  };
-}
-
-// ------------------------------------------
-// Transfer Completion
-// ------------------------------------------
-
-async function completeTransfer(sessionId, sender) {
-  const state = await getState();
+  const page =
+    Number.isInteger(tab) &&
+    tab >= 0 &&
+    sender.frameId === 0 &&
+    /^https?:\/\//i.test(sender.url || "");
 
   if (
-    !state.active ||
-    state.status !== "pasting" ||
-    state.sessionId !== sessionId ||
-    sender.tab?.id !== state.destinationTabId
+    sender.id !== chrome.runtime.id ||
+    !(popup || page)
   ) {
-    return {
-      success: false,
-      message: "Invalid completion request."
-    };
+    return fail("Invalid sender.");
   }
 
-  // Clear transferred content, NOT the entire session.
-  state.queue = [];
+  // ----------------------------------------
+  // Retrieve Current Session State
+  // ----------------------------------------
 
-  // Release both tab roles.
-  // The next selection in any tab establishes a new source.
-  state.sourceTabId = null;
-  state.destinationTabId = null;
-
-  // Keep CopyLinker active.
-  state.status = "waiting_for_selection";
-
-  await saveState(state);
-
-  return {
-    success: true,
-    message: "Transfer completed. Ready for the next selection."
-  };
-}
-
-// ------------------------------------------
-// Queue Management
-// ------------------------------------------
-
-async function clearQueue() {
-  const state = await getState();
-
-  if (!state.active) {
-    return {
-      success: false,
-      message: "No active session."
-    };
+  if (
+    popup &&
+    m.type === "GET_STATE"
+  ) {
+    return ok({
+      state: s
+    });
   }
 
-  state.queue = [];
-  state.sourceTabId = null;
-  state.destinationTabId = null;
-  state.status = "waiting_for_selection";
+  // ----------------------------------------
+  // Activate / Deactivate Session
+  // ----------------------------------------
 
-  await saveState(state);
+  if (
+    popup &&
+    m.type === "TOGGLE_SESSION"
+  ) {
+    Object.assign(
+      s,
+      fresh(!s.active)
+    );
 
-  return {
-    success: true,
-    message: "Queue cleared. Select text in any tab."
-  };
+    changed();
+
+    return ok({
+      state: s
+    });
+  }
+
+  // ----------------------------------------
+  // Cancel Session
+  // ----------------------------------------
+
+  if (m.type === "CANCEL_SESSION") {
+    if (s.active) {
+      Object.assign(s, fresh());
+
+      changed();
+    }
+
+    return ok();
+  }
+
+  // ----------------------------------------
+  // Check Capture Eligibility
+  // ----------------------------------------
+
+  if (
+    page &&
+    m.type === "GET_CAPTURE_STATUS"
+  ) {
+    return ok({
+      enabled:
+        s.active &&
+        !s.pending &&
+        (
+          s.sourceTabId === null ||
+          s.sourceTabId === tab
+        ),
+
+      sessionId: s.sessionId
+    });
+  }
+
+  // ----------------------------------------
+  // Reject Inactive Session Operations
+  // ----------------------------------------
+
+  if (!s.active) {
+    return fail("Session inactive.");
+  }
+
+  // ----------------------------------------
+  // Clear Transfer Queue
+  // ----------------------------------------
+
+  if (
+    popup &&
+    m.type === "CLEAR_QUEUE"
+  ) {
+    if (s.pending) {
+      return fail("Transfer in progress.");
+    }
+
+    release(s, true);
+
+    changed(true);
+
+    return ok();
+  }
+
+  // Remaining operations require
+  // a valid webpage content script.
+
+  if (!page) {
+    return fail("Unsupported popup action.");
+  }
+
+  // ----------------------------------------
+  // Transfer Completion & Failure Recovery
+  // ----------------------------------------
+
+  if (
+    m.type === "PASTE_COMPLETE" ||
+    m.type === "PASTE_FAILED"
+  ) {
+    const p = s.pending;
+
+    // Backward compatibility with the
+    // existing destination.js implementation.
+
+    const token =
+      m.transferId ?? m.sessionId;
+
+    if (
+      !p ||
+      token !== p.id ||
+      tab !== s.destinationTabId ||
+      sender.documentId !== p.documentId
+    ) {
+      return fail(
+        "Expired or invalid transfer."
+      );
+    }
+
+    // Clear queue only after successful paste.
+    // Preserve queue if insertion fails.
+
+    release(
+      s,
+      m.type === "PASTE_COMPLETE"
+    );
+
+    changed(true);
+
+    return ok();
+  }
+
+  // ----------------------------------------
+  // Prevent Overlapping Transfers
+  // ----------------------------------------
+
+  if (s.pending) {
+    return fail("Transfer in progress.");
+  }
+
+  // ----------------------------------------
+  // Dynamic Selection Capture
+  // ----------------------------------------
+
+  if (m.type === "CAPTURE_SELECTION") {
+
+    // Reject selections from stale sessions.
+
+    if (
+      m.sessionId !== undefined &&
+      m.sessionId !== s.sessionId
+    ) {
+      return fail("Session changed.");
+    }
+
+    // Additional selections must originate
+    // from the current source tab.
+
+    if (
+      s.sourceTabId !== null &&
+      tab !== s.sourceTabId
+    ) {
+      return fail(
+        "Continue in the current source tab."
+      );
+    }
+
+    // Validate selected text.
+
+    if (
+      typeof m.text !== "string" ||
+      !m.text.trim()
+    ) {
+      return fail("Empty selection.");
+    }
+
+    // Enforce queue and text size limits.
+
+    if (
+      m.text.length > MAX_TEXT ||
+      s.queue.length >= MAX_ITEMS ||
+      s.queue.reduce(
+        (n, item) => n + item.text.length,
+        m.text.length
+      ) > MAX_TOTAL
+    ) {
+      return fail(
+        "Selection or queue limit reached."
+      );
+    }
+
+    // Dynamically establish source tab.
+
+    s.sourceTabId = tab;
+
+    // Store only the necessary information.
+
+    s.queue.push({
+      id: crypto.randomUUID(),
+      text: m.text
+    });
+
+    if (s.destinationTabId === null) {
+      s.status = "capturing";
+    }
+
+    changed(true);
+
+    return ok({
+      queueCount: s.queue.length
+    });
+  }
+
+  // ----------------------------------------
+  // Destination Detection & Transfer
+  // ----------------------------------------
+
+  if (m.type === "DESTINATION_CLICK") {
+
+    // Prevent empty or same-tab transfers.
+
+    if (
+      !s.queue.length ||
+      tab === s.sourceTabId
+    ) {
+      return fail(
+        "No eligible transfer."
+      );
+    }
+
+    // Verify the current active tab.
+    // Handles rapid tab-switch scenarios
+    // where tab activation occurred before
+    // selection capture completed.
+
+    const [current] = await chrome.tabs.query({
+      active: true,
+      lastFocusedWindow: true
+    });
+
+    if (
+      current?.id !== tab ||
+      Date.now() >= s.expires
+    ) {
+      return fail(
+        "Destination changed."
+      );
+    }
+
+    // Generate a unique transfer identifier.
+
+    const id = crypto.randomUUID();
+
+    s.destinationTabId = tab;
+
+    s.pending = {
+      id: id,
+      documentId: sender.documentId,
+      until: Date.now() + PASTE_MS
+    };
+
+    s.status = "pasting";
+
+    changed(true);
+
+    return ok({
+      sessionId: id,
+      transferId: id,
+      items: s.queue
+    });
+  }
+
+  // ----------------------------------------
+  // Unknown Message
+  // ----------------------------------------
+
+  return fail("Unknown action.");
 }
 
-// ------------------------------------------
-// Message Router
-// ------------------------------------------
+// ==========================================
+// Runtime Message Listener
+// ==========================================
 
 chrome.runtime.onMessage.addListener(
-  (message, sender, sendResponse) => {
+  (m, sender, respond) => {
 
-    (async () => {
-      switch (message.type) {
+    if (typeof m?.type !== "string") {
+      return false;
+    }
 
-        case "TOGGLE_SESSION":
-          return await toggleSession();
+    enqueue(
+      (s, changed) =>
+        handle(m, sender, s, changed)
+    ).then(
+      respond,
 
-        case "GET_STATE":
-          return {
-            success: true,
-            state: await getState()
-          };
-
-        case "CAPTURE_SELECTION":
-          return await captureSelection(message.text, sender);
-
-        case "DESTINATION_CLICK":
-          return await prepareTransfer(sender);
-
-        case "PASTE_COMPLETE":
-          return await completeTransfer(message.sessionId, sender);
-
-        case "CANCEL_SESSION":
-          await resetSession();
-
-          return {
-            success: true,
-            message: "Session cancelled."
-          };
-
-        case "CLEAR_QUEUE":
-          return await clearQueue();
-
-        default:
-          return {
-            success: false,
-            message: "Unknown message type."
-          };
-      }
-    })()
-      .then(sendResponse)
-      .catch(error => {
-        console.error("[CopyLinker] Background error:", error);
-
-        sendResponse({
-          success: false,
-          message: error.message || "An internal error occurred."
-        });
-      });
+      () => respond(
+        fail(
+          "Session unavailable. Try again."
+        )
+      )
+    );
 
     return true;
   }
 );
 
-// ------------------------------------------
+// ==========================================
 // Tab Activation Listener
-// ------------------------------------------
+// ==========================================
 
-chrome.tabs.onActivated.addListener(({ tabId }) => {
-  handleTabActivation(tabId).catch(error => {
-    console.error("[CopyLinker] Tab activation error:", error);
-  });
-});
+chrome.tabs.onActivated.addListener(
+  ({ tabId }) => {
 
-// ------------------------------------------
+    enqueue((s, changed) => {
+
+      if (
+        !s.queue.length ||
+        s.pending
+      ) {
+        return;
+      }
+
+      const source =
+        tabId === s.sourceTabId;
+
+      s.destinationTabId = source
+        ? null
+        : tabId;
+
+      s.status = source
+        ? "capturing"
+        : "awaiting_destination";
+
+      changed();
+    });
+  }
+);
+
+// ==========================================
 // Tab Removal Listener
-// ------------------------------------------
+// ==========================================
 
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const state = await getState();
+chrome.tabs.onRemoved.addListener(
+  tabId => {
 
-  if (!state.active) return;
+    enqueue((s, changed) => {
 
-  if (tabId === state.sourceTabId) {
-    // Source disappeared. Discard its unfinished transfer.
-    state.queue = [];
-    state.sourceTabId = null;
-    state.destinationTabId = null;
-    state.status = "waiting_for_selection";
+      if (
+        tabId === s.sourceTabId ||
+        tabId === s.destinationTabId
+      ) {
+        // Closing source discards its queue.
+        // Closing destination preserves queue.
 
-    await saveState(state);
-    return;
+        release(
+          s,
+          tabId === s.sourceTabId
+        );
+
+        changed();
+      }
+    });
   }
+);
 
-  if (tabId === state.destinationTabId) {
-    state.destinationTabId = null;
-    state.status = "capturing";
+// ==========================================
+// Initialize Service Worker
+// ==========================================
 
-    await saveState(state);
-  }
-});
-
-// ------------------------------------------
-// Extension Initialization
-// ------------------------------------------
-
-chrome.runtime.onInstalled.addListener(async () => {
-  const state = await getState();
-
-  if (!state.active) {
-    await resetSession();
-  }
-
-  console.log("[CopyLinker] Initialized successfully.");
-});
-
-console.log("[CopyLinker] Background service worker loaded.");
+refresh();

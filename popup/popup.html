@@ -1,109 +1,319 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0"
+  >
+
   <title>CopyLinker</title>
+
   <link rel="stylesheet" href="popup.css">
 </head>
-<body data-state="idle">
+
+<body data-state="idle" data-queue="empty" data-phase="idle">
 
   <main class="app">
 
+    <!-- Header -->
+
     <header class="header">
+
       <div class="brand">
-        <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+
+        <svg
+          class="mark"
+          viewBox="0 0 40 40"
+          aria-hidden="true"
+        >
           <defs>
-            <linearGradient id="markWire" x1="0" y1="0" x2="1" y2="0">
+            <linearGradient
+              id="markWire"
+              x1="0"
+              y1="0"
+              x2="1"
+              y2="0"
+            >
               <stop offset="0" stop-color="#ffb347"/>
               <stop offset="1" stop-color="#4fd8e8"/>
             </linearGradient>
           </defs>
-          <rect x="1" y="1" width="38" height="38" rx="11" fill="#112229" stroke="#223a43"/>
-          <path d="M12 20 H28" stroke="url(#markWire)" stroke-width="2.4" stroke-linecap="round"/>
-          <circle cx="11" cy="20" r="4.6" fill="#ffb347"/>
-          <circle cx="29" cy="20" r="4.6" fill="none" stroke="#4fd8e8" stroke-width="2.4"/>
+
+          <rect
+            x="1"
+            y="1"
+            width="38"
+            height="38"
+            rx="11"
+            fill="#112229"
+            stroke="#29434d"
+          />
+
+          <path
+            d="M12 20 H28"
+            stroke="url(#markWire)"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          />
+
+          <circle
+            cx="11"
+            cy="20"
+            r="4.6"
+            fill="#ffb347"
+          />
+
+          <circle
+            cx="29"
+            cy="20"
+            r="4.6"
+            fill="none"
+            stroke="#4fd8e8"
+            stroke-width="2.4"
+          />
+
         </svg>
-        <div>
+
+        <div class="brand-text">
           <h1>CopyLinker</h1>
-          <p>Copy from here, paste there</p>
+          <p>Intent-based text transfer</p>
         </div>
+
       </div>
 
-      <span id="statusBadge" class="status-badge inactive" role="status" aria-live="polite">INACTIVE</span>
+      <span
+        id="statusBadge"
+        class="status-badge inactive"
+        role="status"
+        aria-live="polite"
+      >
+        INACTIVE
+      </span>
+
     </header>
 
-    <!-- The relay: source window -> wire -> destination window -->
-    <section class="stage" aria-label="How a transfer moves">
+    <!-- Transfer visualization -->
+
+    <section
+      class="stage"
+      aria-label="Transfer overview"
+    >
+
+      <!-- Source -->
 
       <div class="node node-from">
+
         <div class="win" aria-hidden="true">
-          <div class="win-bar"><i></i><i></i><i></i></div>
-          <div class="win-body">
-            <span class="ln" style="width:84%"></span>
-            <span class="ln ln-sel"><b></b></span>
-            <span class="ln" style="width:58%"></span>
+
+          <div class="win-bar">
+            <i></i>
+            <i></i>
+            <i></i>
           </div>
+
+          <div class="win-body">
+
+            <span class="ln line-wide"></span>
+
+            <span class="ln ln-sel">
+              <b></b>
+            </span>
+
+            <span class="ln line-short"></span>
+
+          </div>
+
         </div>
-        <p class="node-label">From</p>
-        <p class="node-name" id="sourceInfo">No active source</p>
+
+        <p class="node-label">SOURCE</p>
+
+        <p
+          class="node-name"
+          id="sourceInfo"
+        >
+          No active source
+        </p>
+
       </div>
+
+      <!-- Transfer connection -->
 
       <div class="wire" aria-hidden="true">
+
         <span class="packet"></span>
+
         <span class="packet packet-late"></span>
+
       </div>
+
+      <!-- Destination -->
 
       <div class="node node-to">
+
         <div class="win" aria-hidden="true">
-          <div class="win-bar"><i></i><i></i><i></i></div>
-          <div class="win-body">
-            <span class="ln" style="width:70%"></span>
-            <span class="ln" style="width:92%"></span>
-            <span class="slot"><b></b><em></em></span>
+
+          <div class="win-bar">
+            <i></i>
+            <i></i>
+            <i></i>
           </div>
+
+          <div class="win-body">
+
+            <span class="ln line-medium"></span>
+
+            <span class="ln line-wide"></span>
+
+            <span class="slot">
+              <b></b>
+              <em></em>
+            </span>
+
+          </div>
+
         </div>
-        <p class="node-label">To</p>
-        <p class="node-name" id="destInfo">Next text field you click</p>
+
+        <p class="node-label">DESTINATION</p>
+
+        <p
+          class="node-name"
+          id="destInfo"
+        >
+          Next text field you click
+        </p>
+
       </div>
 
     </section>
+
+    <!-- Session controls -->
 
     <section class="session">
-      <h2 id="statusTitle">Ready when you are.</h2>
-      <p id="statusDescription">
-        Turn it on, select text in this tab, then click where it should land.
-      </p>
 
-      <button id="toggleButton" class="primary-button">Activate CopyLinker</button>
+      <div
+        class="session-information"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+
+        <h2 id="statusTitle">
+          Ready when you are.
+        </h2>
+
+        <p id="statusDescription">
+          Activate CopyLinker to start transferring
+          text between tabs.
+        </p>
+
+      </div>
+
+      <button
+        id="toggleButton"
+        class="primary-button"
+        type="button"
+        aria-pressed="false"
+        disabled
+      >
+        Activate CopyLinker
+      </button>
+
+      <div class="shortcut-hint">
+
+        <kbd>Esc</kbd>
+
+        <span>
+          Cancel session from a supported webpage
+        </span>
+
+      </div>
+
     </section>
 
-    <section class="queue-section">
+    <!-- Transfer queue -->
+
+    <section
+      class="queue-section"
+      aria-labelledby="queueHeading"
+    >
+
       <div class="queue-header">
+
         <div>
-          <h3>Transfer queue</h3>
-          <p>Pasted in the order you selected</p>
+          <h3 id="queueHeading">
+            Transfer queue
+          </h3>
+
+          <p>
+            Inserted in selection order
+          </p>
         </div>
-        <span id="queueCount" class="count">0</span>
+
+        <span
+          id="queueCount"
+          class="count"
+          aria-live="polite"
+        >
+          0
+        </span>
+
       </div>
 
-      <div id="queueList" class="queue-list">
-        <p class="empty-message">No text captured yet.</p>
+      <div
+        id="queueList"
+        class="queue-list"
+        role="region"
+        aria-label="Captured text previews"
+        tabindex="0"
+      >
+
+        <p class="empty-message">
+          No text captured yet.
+        </p>
+
       </div>
 
-      <button id="clearButton" class="secondary-button">Clear queue</button>
+      <button
+        id="clearButton"
+        class="secondary-button"
+        type="button"
+        disabled
+      >
+        Clear queue
+      </button>
+
     </section>
+
+    <!-- Footer -->
 
     <footer class="footer">
-      <span class="tag-from">Select here.</span>
-      <span class="tag-to">Click there.</span>
-      <span class="tag-done">Done.</span>
-      <span class="version">v1.0.0</span>
+
+      <div class="tagline">
+
+        <span class="tag-from">
+          Select here.
+        </span>
+
+        <span class="tag-to">
+          Click there.
+        </span>
+
+        <span class="tag-done">
+          Done.
+        </span>
+
+      </div>
+
+      <span class="version"></span>
+
     </footer>
 
   </main>
 
   <script src="popup.js"></script>
-  <script src="ui-state.js"></script>
+
 </body>
+
 </html>
